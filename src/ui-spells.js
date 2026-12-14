@@ -102,7 +102,7 @@
       let level = null, ul = null, more = null;
       const placed = {};   // where each spell went (prepared or folded away): its parts go with it
       for (const r of rows.filter((x) => x.caster === ck)) {
-        const sub = r.parent && placed[r.parent];   // a part of a spell already drawn: right under it, whatever comes between
+        const sub = r.parent && placed[r.parent];   // a part of a spell already drawn: folded inside its line, whatever comes between
         if (!sub && (r.level !== level || !ul)) {
           level = r.level; box.append(el('div', { cls: 'spell-level', text: level === null ? 'Other' : LEVEL_NAMES[level] })); ul = el('ul', { cls: 'spells-ul' }); box.append(ul);
           // spells MPMB lists with an empty prepare box (a High Elf's Wizard cantrips to swap to, a whole class list)
@@ -129,7 +129,7 @@
         const meta = [r.time, r.range, r.components, r.duration, save, r.school.trim(), r.book ? r.book + ' ' + r.pageRef : ''].filter(Boolean).join(' · ');
         const opts = r.button ? el('button', { cls: 'btn sm more', type: 'button', 'data-mpmb': r.button, 'data-modifier': '1', 'data-title': r.name, 'aria-label': r.name + ': options', text: '⋯' }) : el('span');
         const li = el('li', { cls: sub ? 'spell sub' : 'spell' }, [left, el('div', {}, [el('div', {}, [nameBtn].concat(tags)), el('div', { cls: 'meta', text: meta }), diced(el('div', { cls: 'desc', text: r.description }))]), opts]);
-        if (sub) { sub.after(li); placed[r.parent] = li; } else { into.append(li); placed[r.key] = li; }
+        if (sub) partsOf(sub, ck + '|' + r.parent).append(li); else { into.append(li); placed[r.key] = li; }
       }
     }
     for (const d of box.querySelectorAll('.spell-more')) {
@@ -147,6 +147,21 @@
     box.append(g);
   }
   const openFolds = new Set();
+  // a spell's parts (Control Water: Flood…, the sheet's own short lines per option) fold inside the spell's line,
+  // closed until opened ("4 options"): the spell's full text already has them; the fold keeps their numbers and dice at hand
+  function partsOf(li, key) {
+    let d = li.querySelector(':scope > details.spell-parts');
+    if (!d) {
+      d = el('details', { cls: 'spell-parts' }, [el('summary'), el('ul', { cls: 'spells-ul' })]);
+      d.open = openFolds.has('parts|' + key);
+      d.addEventListener('toggle', () => { if (d.open) openFolds.add('parts|' + key); else openFolds.delete('parts|' + key); });
+      li.append(d);
+    }
+    const ul = d.querySelector('ul');
+    const n = ul.children.length + 1;
+    d.querySelector('summary').textContent = n + (n === 1 ? ' option' : ' options');
+    return ul;
+  }
   const GLOSSARY = [
     ['+1d6/SL', '+1d6 for each spell slot level above the spell’s level'],
     ['30-ft rad', '30-foot radius sphere centred on a point within range'],
