@@ -178,8 +178,16 @@
         });
       }
     }
-    const levels = rows.length ? json(engine, '(function (ks) { var o = {}; for (var i = 0; i < ks.length; i++) if (SpellsList[ks[i]]) o[ks[i]] = SpellsList[ks[i]].level; return o; })(' + JSON.stringify(rows.map((r) => r.key)) + ')') : {};
-    for (const r of rows) r.level = levels[r.key] !== undefined ? levels[r.key] : null;
+    // a spell's level, and the spell a row is part of: MPMB lists a spell's parts as rows of their own after it
+    // ("Control W: Flood" after Control Water, from its `dependencies`), marked ➥ with no prepare box and a made-up
+    // level (one higher, for its sort), so they go with their spell: its level, prepared or not as it is
+    const info = rows.length ? json(engine, '(function (ks) { var o = {}, up = {}, i, j, d; for (i = 0; i < ks.length; i++) { d = SpellsList[ks[i]] && SpellsList[ks[i]].dependencies; if (d) for (j = 0; j < d.length; j++) up[d[j]] = ks[i]; } for (i = 0; i < ks.length; i++) if (SpellsList[ks[i]]) o[ks[i]] = { level: SpellsList[ks[i]].level, parent: up[ks[i]] || null }; return o; })(' + JSON.stringify(rows.map((r) => r.key)) + ')') : {};
+    const lvl = (k) => (info[k] && info[k].level !== undefined ? info[k].level : null);
+    for (const r of rows) {
+      const parent = info[r.key] && info[r.key].parent;
+      r.parent = parent || null;
+      r.level = lvl(parent || r.key);
+    }
     // the glossary: a picture button on a spell sheet page, shown when MPMB's Glossary option is on
     let glossary = null;
     for (const p of pages) { const g = val(p.prefix + 'spellsgloss.Image'); if (g && !g.hidden) { glossary = g.name; break; } }
