@@ -138,6 +138,25 @@ check('remove: spell sheet gone', r.sheet.pages === 0 && r.sheet.rows.length ===
   check('making the list leaves no dialog to the user', !left.length, left.join(', '));
   check('Magic Initiate: no script errors', !c.log.errors.filter((x) => x.seq > seqC).length, c.log.errors.filter((x) => x.seq > seqC).map((x) => x.where + ': ' + x.msg).join(' | '));
 }
+// a spell's parts (Control Water: Flood, Part Water…) are rows of their own on the sheet, marked ➥ with no prepare box
+// and a level one higher (MPMB's sort): they belong to their spell, at its level, and fold away with it when it isn't
+// prepared (a Cleric's whole class list showed them as 5th-level spells)
+{
+  const ctx3 = vm.createContext({ __modelJSON: fs.readFileSync(path.join(__dirname, 'model.json'), 'utf8') });
+  const ev3 = (code, name) => vm.runInContext(code, ctx3, { filename: name || 'eval' });
+  ev3(fs.readFileSync(path.join(SRC, 'engine.js'), 'utf8'), 'engine.js');
+  ctx3.__host = { global: ctx3, evalGlobal: ev3 };
+  const d = ev3('MPMBEngine.createEngine(JSON.parse(__modelJSON), __host, { fileName: "sheet.pdf" })');
+  d.start();
+  d.commit('Wis', '16'); d.commit('Class and Levels', 'Cleric 7');
+  const r7 = spells.choose(d, { cleric: { prepared: ['bless', 'cure wounds', 'aid'], show: 1 } });
+  const cw = r7.sheet.rows.filter((x) => x.key === 'control water')[0];
+  const parts = r7.sheet.rows.filter((x) => /^control water-/.test(x.key));
+  check('whole list: Control Water, not prepared', cw && cw.toggles === 'prepared' && !cw.on && cw.level === 4, cw && JSON.stringify({ first: cw.first, level: cw.level }));
+  check('whole list: its 4 parts belong to it, at its level', parts.length === 4 && parts.every((x) => x.parent === 'control water' && x.level === 4), parts.map((x) => x.name + ' ' + x.parent + ' ' + x.level).join(', '));
+  check('whole list: other spells have no parent', r7.sheet.rows.filter((x) => !/^control water-/.test(x.key)).every((x) => x.parent === null));
+  check('whole list: no script errors', d.log.errors.length === 0, d.log.errors.map((x) => x.where + ': ' + x.msg).join(' | '));
+}
 check('no script errors', e.log.errors.length === 0, e.log.errors.map((x) => x.where + ': ' + x.msg + ' ' + x.at).join(' | '));
 console.log(failed ? failed + ' FAILED' : 'all passed');
 process.exitCode = failed ? 1 : 0;

@@ -90,7 +90,8 @@
     box.textContent = '';
     const rows = (s && s.rows) || [];
     $('#spell-actions').hidden = !(s && s.pages);
-    $('#spell-count').textContent = rows.length ? rows.length + (rows.length === 1 ? ' spell' : ' spells') : 'None yet';
+    const spellsN = rows.filter((r) => !r.parent).length;   // a spell's parts (Control Water: Flood…) aren't spells of their own
+    $('#spell-count').textContent = spellsN ? spellsN + (spellsN === 1 ? ' spell' : ' spells') : 'None yet';
     if (!rows.length) { box.append(el('p', { cls: 'note', text: s && s.pages ? 'The spell list is empty.' : 'Tap Choose spells: the spells you prepare (and your cantrips) show here, with the sheet’s details.' })); return; }
     const heads = s.casters;
     const casterOrder = [];
@@ -99,8 +100,10 @@
       const h = heads.filter((x) => x.key === ck)[0];
       if (casterOrder.length > 1 || h) box.append(el('div', { cls: 'caster-head', text: h ? h.title : ck }));
       let level = null, ul = null, more = null;
+      const placed = {};   // where each spell went (prepared or folded away): its parts go with it
       for (const r of rows.filter((x) => x.caster === ck)) {
-        if (r.level !== level || !ul) {
+        const sub = r.parent && placed[r.parent];   // a part of a spell already drawn: right under it, whatever comes between
+        if (!sub && (r.level !== level || !ul)) {
           level = r.level; box.append(el('div', { cls: 'spell-level', text: level === null ? 'Other' : LEVEL_NAMES[level] })); ul = el('ul', { cls: 'spells-ul' }); box.append(ul);
           // spells MPMB lists with an empty prepare box (a High Elf's Wizard cantrips to swap to, a whole class list)
           // fold away under the prepared ones; the fold stays open across redraws
@@ -120,17 +123,18 @@
         }
         const nameBtn = el('button', { cls: 'sp-name', type: 'button', text: marked.name });
         nameBtn.addEventListener('click', () => showSpell(r.key, marked.name));
-        const tagText = firstColTag[r.first] || (r.toggles === 'prepared' ? '' : r.first && r.first.length <= 4 ? r.first.toUpperCase() : '');
+        const tagText = sub ? '' : firstColTag[r.first] || (r.toggles === 'prepared' ? '' : r.first && r.first.length <= 4 ? r.first.toUpperCase() : '');
         const tags = marked.tags.concat(tagText ? [el('span', { cls: 'tag', text: tagText + (r.toggles === 'used' && r.on ? ', used' : '') })] : []);
         const save = r.save && !/^[–-]$/.test(r.save) ? r.save + ' save' : '';
         const meta = [r.time, r.range, r.components, r.duration, save, r.school.trim(), r.book ? r.book + ' ' + r.pageRef : ''].filter(Boolean).join(' · ');
         const opts = r.button ? el('button', { cls: 'btn sm more', type: 'button', 'data-mpmb': r.button, 'data-modifier': '1', 'data-title': r.name, 'aria-label': r.name + ': options', text: '⋯' }) : el('span');
-        into.append(el('li', { cls: 'spell' }, [left, el('div', {}, [el('div', {}, [nameBtn].concat(tags)), el('div', { cls: 'meta', text: meta }), diced(el('div', { cls: 'desc', text: r.description }))]), opts]));
+        const li = el('li', { cls: sub ? 'spell sub' : 'spell' }, [left, el('div', {}, [el('div', {}, [nameBtn].concat(tags)), el('div', { cls: 'meta', text: meta }), diced(el('div', { cls: 'desc', text: r.description }))]), opts]);
+        if (sub) { sub.after(li); placed[r.parent] = li; } else { into.append(li); placed[r.key] = li; }
       }
     }
     for (const d of box.querySelectorAll('.spell-more')) {
-      const n = d.querySelector('ul').children.length;
-      if (!n) { d.remove(); continue; }
+      const n = d.querySelectorAll('ul > li.spell:not(.sub)').length;
+      if (!d.querySelector('ul').children.length) { d.remove(); continue; }
       d.querySelector('summary').textContent = 'Not prepared (' + n + ')';
       if (!d.previousElementSibling.children.length) d.previousElementSibling.remove();   // nothing prepared at this level
     }
@@ -395,7 +399,7 @@
     state.sheet = res.sheet;
     renderSpellList();
     if (res.errors && res.errors.length) await showNotice(res.alerts.concat(res.errors.map((m) => ({ title: 'Script error', msg: m }))), 'The sheet reported a problem');
-    else toast(done || 'Spell list ready: ' + res.sheet.rows.length + ' spells.');
+    else { const n = res.sheet.rows.filter((r) => !r.parent).length; toast(done || 'Spell list ready: ' + n + (n === 1 ? ' spell.' : ' spells.')); }
     refreshSpells(true);
     if (!done) goTo('spell-list-card', 'spells');
   }
